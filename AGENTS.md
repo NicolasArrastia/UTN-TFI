@@ -59,6 +59,7 @@
 - The API uses `pg` (no Prisma, no `schema.prisma`, no migrations folder). `src/config/database.ts` owns the pool; `src/scripts/setup-database.ts` creates the database, applies the SQL schema and seeds the bootstrap admin.
 - Users, categories, tags, products, product-tag relations and sales are read from and written to their PostgreSQL tables (`users`, `categories`, `tags`, `products`, `product_tags`, `sales`, `sale_products`).
 - Product PATCH writes only present fields; omitted `tagIds` preserves relations, while an empty array removes them. Product/tag writes use transactions and share catalog/stock with Sales, but there is no version check for stale stock edits. See `docs/planificacion/08-plan-datos-reales.md`.
+- `database/carga-inicial.sql` is an optional standalone synthetic catalog/sales load, not part of setup/startup or a backup. It requires the schema (including `unit_cost`), an active admin and compatible references/sequence. Its name-based repeat guard does not reconcile missing sales or relations; it writes stock and takes locks. Do not treat its historical catalog checks as proof of an end-to-end run of the final script. Preconditions and limitations are in `docs/planificacion/08-plan-datos-reales.md`; no direct run against the shared database is proposed.
 - Dates are stored as `timestamptz` in UTC, while the API pool opens every session with `TimeZone=America/Argentina/Buenos_Aires` so `NOW()`, `date_trunc` and `to_char` group stats periods by the local (Argentine) day.
 
 ## Deployment

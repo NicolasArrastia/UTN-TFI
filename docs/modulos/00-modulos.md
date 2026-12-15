@@ -94,7 +94,7 @@ ni evita que una edición envíe un stock desactualizado. El costo se omite de l
 respuestas para empleados.
 
 El [Plan de productos](../planificacion/05-plan-productos.md) conserva la primera
-iteración; los detalles de SQL y actualización parcial están en
+iteración; los detalles de SQL, actualización parcial y carga opcional están en
 el [Plan de datos reales](../planificacion/08-plan-datos-reales.md).
 
 ---
@@ -325,7 +325,8 @@ cliente:
   por los productos persistidos y sus relaciones `product_tags`.
 
 El setup no inserta categorías ni etiquetas. El catálogo se administra desde
-la aplicación.
+la aplicación; existe una carga demostrativa opcional e independiente, explicada
+en el [Plan de datos reales](../planificacion/08-plan-datos-reales.md).
 
 ---
 

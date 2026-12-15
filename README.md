@@ -86,6 +86,13 @@ El script de setup crea la base si no existe, aplica
 usuario administrador. No carga productos, categorías, etiquetas ni ventas de
 demostración. Es idempotente: se puede volver a ejecutar sin perder datos.
 
+Existe además [`database/carga-inicial.sql`](database/carga-inicial.sql), una
+carga demostrativa **opcional e independiente** de productos y ventas sintéticas.
+No forma parte del setup ni del arranque y no es un backup. Sus precondiciones,
+efectos sobre stock, protección limitada contra repetición y límites de
+verificación están en [Datos iniciales](docs/planificacion/08-plan-datos-reales.md#3-datos-iniciales).
+No se propone ejecutarla directamente sobre la base compartida.
+
 3. Ejecutar la API y el cliente con pnpm:
 
 ```bash
