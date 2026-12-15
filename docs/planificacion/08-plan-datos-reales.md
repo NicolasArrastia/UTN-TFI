@@ -29,13 +29,33 @@ Fuera de alcance:
 
 `product.repository.ts` ahora usa `pg` y replica las columnas de `products` y la
 relación `product_tags`. Las operaciones de escritura que tocan ambas tablas se
-ejecutan dentro de una transacción, de modo que el producto y sus etiquetas se
-crean, reemplazan o eliminan juntos.
+ejecutan dentro de una transacción. El alta inserta producto y relaciones; si
+se reemplazan etiquetas se eliminan las relaciones anteriores y se insertan las
+indicadas, no las etiquetas del catálogo. La baja cambia `is_active`, sin borrar
+el producto ni sus relaciones.
 
 El contrato de la API no cambia: servicios y controladores siguen trabajando con
 los mismos tipos, salvo que las operaciones del repositorio pasan a ser
 asíncronas. El conteo de productos activos por categoría también se consulta a
 la base de datos.
+
+El listado construye filtros SQL parametrizados y consulta filas y conteo para
+conservar `{ products, pagination }`, con `total` y `totalPages`. Los importes
+de Productos se convierten a `number`; no debe confundirse con el cálculo de
+Ventas en centavos con `bigint`.
+
+El PATCH construye el UPDATE desde un mapa fijo de columnas permitidas y solo
+incluye los campos presentes. Omitir `stock` no lo vuelve a escribir; omitir
+`tagIds` conserva las relaciones y enviar `[]` las quita. Esto evita sobrescribir
+campos omitidos, pero no evita que un cliente envíe un stock desactualizado: no
+hay control de versiones ni resolución general de conflictos entre edición y
+venta concurrentes.
+
+Productos y `/api/sales/catalog` consultan las mismas tablas PostgreSQL. Los
+cambios persisten entre reinicios y las ventas/anulaciones actualizan ese stock,
+sin un catálogo paralelo en memoria. El servicio mantiene las reglas existentes
+para conservar categorías y etiquetas inactivas ya asignadas; solo las nuevas
+asignaciones deben estar activas.
 
 ## 3. Datos iniciales
 
@@ -65,6 +85,11 @@ se calcula con el costo actual del producto y las cantidades históricas de
 `sale_products`.
 
 ## 5. Verificación
+
+Los pasos siguientes son una guía de verificación separada de esta consolidación:
+no se ejecutaron comandos de aplicación ni operaciones de base de datos. Las
+pruebas históricas de persistencia, PATCH de nombre sin perder stock/etiquetas y
+ciclo de stock al vender/anular no acreditan pruebas actuales de concurrencia.
 
 1. Ejecutar `npm run db:setup -w api` sobre una base vacía y confirmar que solo
    se crea el usuario administrador.

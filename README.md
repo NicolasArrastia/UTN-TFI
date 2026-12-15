@@ -37,8 +37,8 @@ Artefactos asociados:
   del usuario autenticado (`GET /api/auth/me`).
 - CRUD de productos en la API (`/api/products`) con filtros, paginación, baja
   lógica y validación de categorías y etiquetas.
-- Endpoints de solo lectura para categorías (`/api/categories`) y etiquetas
-  (`/api/tags`).
+- CRUD de categorías (`/api/categories`) y etiquetas (`/api/tags`), con consultas
+  autenticadas y escritura solo para administradores.
 - Login en la raíz de la aplicación y panel protegido en `/dashboard`.
 - Sección **Productos** conectada a la API: listado con filtros y paginación,
   detalle, alta, edición y baja lógica.

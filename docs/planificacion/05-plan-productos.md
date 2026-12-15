@@ -6,6 +6,13 @@ memoria y las relaciones con categorías y etiquetas se validan contra
 repositorios sembrados, pero la administración de categorías y etiquetas queda
 para el módulo siguiente.
 
+**Contexto histórico:** el alcance y las decisiones en memoria de este plan
+corresponden a la primera iteración, no al almacenamiento vigente. Actualmente
+el CRUD y el catálogo de Ventas utilizan PostgreSQL; categorías y etiquetas
+también tienen CRUD persistido. La evolución, el PATCH por campos presentes y
+las transacciones de producto/etiquetas se explican en el
+[Plan de datos reales](08-plan-datos-reales.md).
+
 ## 1. Alcance
 
 Incluido en esta iteración:
@@ -313,6 +320,10 @@ Cada paso es un commit atómico y deja el backend compilando.
 
 ## 9. Verificación
 
+Los casos siguientes pertenecen al catálogo de demostración de la primera
+iteración. No describen datos que el setup actual deba insertar ni pruebas
+ejecutadas durante esta consolidación documental.
+
 Comandos:
 
 ```bash
@@ -336,11 +347,12 @@ Pruebas manuales con la API levantada:
 
 ## 10. Trabajo futuro
 
-- Reemplazar los repositorios en memoria de productos, categorías y etiquetas por consultas a PostgreSQL.
-- Implementar el CRUD de categorías y etiquetas.
+La persistencia PostgreSQL, el CRUD de categorías/etiquetas y la integración del
+frontend, pendientes en el plan original, ya fueron incorporados. Permanecen
+como posibles ampliaciones:
+
 - Incorporar movimientos de stock e historial de precios.
 - Agregar SKU, código de barras e imágenes.
-- Integrar la pantalla **Products** del cliente con estos endpoints.
 - Evaluar permisos de edición de stock para el rol `employee`.
 
 ## 11. Estado de implementación
@@ -359,5 +371,8 @@ La integración de la pantalla **Products** del cliente con estos endpoints se
 completó en una iteración posterior, documentada en
 [Plan de integración del frontend de productos](06-plan-productos-frontend.md).
 
-La integración con PostgreSQL y el CRUD de categorías y etiquetas siguen
-pendientes.
+La integración con PostgreSQL y el CRUD de categorías y etiquetas se completaron
+en etapas posteriores. El repositorio actual no pierde productos al reiniciar:
+usa consultas SQL parametrizadas sobre `products` y `product_tags`, con baja
+lógica y escrituras relacionadas dentro de transacciones. El detalle técnico se
+centraliza en el [Plan de datos reales](08-plan-datos-reales.md).

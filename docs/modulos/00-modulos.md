@@ -74,10 +74,20 @@ La primera iteración del backend ya está implementada:
 - Validación de categorías y etiquetas contra PostgreSQL.
 - Rutas protegidas con JWT; las mutaciones requieren rol `admin`.
 
-Los productos siguen almacenados en memoria. Las categorías y las etiquetas se
-persisten en PostgreSQL y se siembran con `npm run db:setup -w api`. El detalle
-del plan se encuentra en
-[Plan de productos](../planificacion/05-plan-productos.md).
+Productos, categorías, etiquetas y relaciones `product_tags` se persisten en
+PostgreSQL mediante `pg`. Productos y el catálogo de Ventas leen las mismas
+tablas: no hay un catálogo paralelo en memoria. El setup solo crea el
+administrador, no siembra el catálogo.
+
+El PATCH modifica exclusivamente campos presentes y conserva las etiquetas si
+se omite `tagIds`. Crear producto y relaciones o reemplazar etiquetas se realiza
+en una transacción; la baja es lógica. Esto no implementa control de versiones
+ni evita que una edición envíe un stock desactualizado. El costo se omite de las
+respuestas para empleados.
+
+El [Plan de productos](../planificacion/05-plan-productos.md) conserva la primera
+iteración; los detalles de SQL y actualización parcial están en
+el [Plan de datos reales](../planificacion/08-plan-datos-reales.md).
 
 ---
 
@@ -190,11 +200,11 @@ cliente:
   para `admin`; los empleados solo pueden consultar.
 - Secciones **Etiquetas** y **Categorías** en Settings, visibles solo para
   administradores.
-- Persistencia en las tablas `categories` y `tags` de PostgreSQL. El seed base
-  usa ids explícitos que coinciden con los productos en memoria.
+- Persistencia en las tablas `categories` y `tags` de PostgreSQL, referenciadas
+  por los productos persistidos y sus relaciones `product_tags`.
 
-Los productos continúan en memoria; su paso a PostgreSQL queda para una
-iteración posterior.
+El setup no inserta categorías ni etiquetas. El catálogo se administra desde
+la aplicación.
 
 ---
 

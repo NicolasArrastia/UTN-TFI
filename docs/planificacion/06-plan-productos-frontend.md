@@ -5,6 +5,12 @@ cliente con los endpoints de productos ya implementados en la API. El objetivo
 es reemplazar los datos mockeados por operaciones reales de listado, consulta,
 alta, edición y baja lógica.
 
+**Contexto histórico:** el alcance original de esta integración no incluía
+persistencia. Actualmente Productos y el catálogo de Ventas comparten
+PostgreSQL, y categorías/etiquetas tienen administración propia. Las referencias
+a memoria y catálogos de solo lectura describen esa primera etapa; la evolución
+se documenta en el [Plan de datos reales](08-plan-datos-reales.md).
+
 ## 1. Alcance
 
 Incluido en esta iteración:
@@ -209,7 +215,8 @@ Devuelve el producto con `isActive: false`. La operación es idempotente.
 
 - Enlace para volver al listado.
 - Nombre, estado, categoría, etiquetas y descripción.
-- Precio, costo y margen bruto calculado.
+- Precio; costo y margen bruto calculado solo para `admin` (la API omite `cost`
+  en las respuestas para empleados).
 - Stock actual, stock mínimo y aviso de stock bajo.
 - Fechas de creación y última modificación.
 - Acciones de edición y baja para `admin`.
@@ -254,6 +261,10 @@ Cada paso es un commit atómico y deja el cliente compilando.
 
 ## 9. Verificación
 
+Esta sección conserva los comandos y casos del plan de integración. No se
+ejecutaron durante la consolidación documental ni acreditan por sí solos el
+funcionamiento del commit actual.
+
 Comandos:
 
 ```bash
@@ -281,18 +292,19 @@ Pruebas manuales:
 
 - **Token expirado:** la API devuelve `401`. El cliente muestra el error, pero
   no cierra la sesión automáticamente en esta iteración; queda como mejora.
-- **Datos en memoria:** reiniciar la API descarta los productos creados. Es
-  esperado hasta migrar el módulo de productos a PostgreSQL.
-- **Categorías y etiquetas fijas:** los endpoints son de solo lectura; no se
-  pueden crear desde el formulario de productos.
+- **Riesgos originales superados:** los productos ya persisten al reiniciar y
+  categorías/etiquetas ya se administran desde Settings. No se crean desde el
+  formulario de productos.
 - **Concurrencia:** dos usuarios pueden editar el mismo producto; la última
-  escritura gana porque no hay control de versiones.
+  escritura de un campo gana porque no hay control de versiones. La API solo
+  actualiza campos presentes en PATCH y conserva etiquetas si se omite `tagIds`,
+  pero el formulario envía los datos editables completos, incluido stock. Una
+  edición puede enviar un stock desactualizado respecto de una venta concurrente;
+  la persistencia y las transacciones no resuelven ese conflicto.
 
 ## 11. Trabajo futuro
 
 - Cerrar la sesión automáticamente ante un `401`.
-- Implementar el CRUD de categorías y etiquetas.
-- Reemplazar los repositorios en memoria de productos, categorías y etiquetas por PostgreSQL.
 - Agregar pruebas de componentes y de integración.
 - Incorporar imágenes, SKU y código de barras.
 
@@ -310,6 +322,8 @@ La integración se implementó en la rama `feat/client-products-api-integration`
 - [x] Conservación de búsqueda, filtros y página al volver del detalle.
 - [x] Verificación con `tsc`, `eslint`, `build` y pruebas manuales de la API.
 
-Quedan pendientes las pruebas automatizadas, el cierre automático de sesión ante
-un `401` y el reemplazo de los repositorios en memoria de productos, categorías y
-etiquetas por PostgreSQL.
+La persistencia PostgreSQL y el CRUD de categorías y etiquetas se completaron en
+etapas posteriores. Quedan pendientes las pruebas automatizadas y el cierre
+automático de sesión ante un `401`. Los detalles de actualización parcial,
+relaciones y catálogo compartido están en el
+[Plan de datos reales](08-plan-datos-reales.md).

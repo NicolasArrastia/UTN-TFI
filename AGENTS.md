@@ -51,11 +51,12 @@
 
 ## Database
 
-- PostgreSQL on Render. The executable schema is `database/crear-base-datos.sql` (idempotent, applied by `npm run db:setup -w api` or manually with `psql -f`). The README link to `docs/base-de-datos/crear-base-datos.sql` is stale; edit the file under `database/`.
+- PostgreSQL on Render. The executable schema is `database/crear-base-datos.sql` (idempotent, applied by `npm run db:setup -w api` or manually with `psql -f`).
 - Design source is `docs/base-de-datos/dbml.dbml`. For model changes, follow the documented order: edit `dbml.dbml` → export `db-model.png` → update `docs/base-de-datos/01-modelo-relacional.md` and the SQL script.
 - Conventions: plural snake_case tables, English enum values (`admin`/`employee`, `completed`/`cancelled`, `cash`/`transfer`/`card`/`other`), money as `decimal(10,2)`, `timestamptz` stored in UTC, soft delete via `is_active` (sales use `status` + cancellation fields instead), sale numbers from `sale_number_seq`.
 - The API uses `pg` (no Prisma, no `schema.prisma`, no migrations folder). `src/config/database.ts` owns the pool; `src/scripts/setup-database.ts` creates the database, applies the SQL schema and seeds the bootstrap admin.
 - Users, categories, tags, products, product-tag relations and sales are read from and written to their PostgreSQL tables (`users`, `categories`, `tags`, `products`, `product_tags`, `sales`, `sale_products`).
+- Product PATCH writes only present fields; omitted `tagIds` preserves relations, while an empty array removes them. Product/tag writes use transactions and share catalog/stock with Sales, but there is no version check for stale stock edits. See `docs/planificacion/08-plan-datos-reales.md`.
 - Dates are stored as `timestamptz` in UTC, while the API pool opens every session with `TimeZone=America/Argentina/Buenos_Aires` so `NOW()`, `date_trunc` and `to_char` group stats periods by the local (Argentine) day.
 
 ## Deployment
