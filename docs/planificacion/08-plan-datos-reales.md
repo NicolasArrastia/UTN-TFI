@@ -29,13 +29,33 @@ Fuera de alcance:
 
 `product.repository.ts` ahora usa `pg` y replica las columnas de `products` y la
 relación `product_tags`. Las operaciones de escritura que tocan ambas tablas se
-ejecutan dentro de una transacción, de modo que el producto y sus etiquetas se
-crean, reemplazan o eliminan juntos.
+ejecutan dentro de una transacción. El alta inserta producto y relaciones; si
+se reemplazan etiquetas se eliminan las relaciones anteriores y se insertan las
+indicadas, no las etiquetas del catálogo. La baja cambia `is_active`, sin borrar
+el producto ni sus relaciones.
 
 El contrato de la API no cambia: servicios y controladores siguen trabajando con
 los mismos tipos, salvo que las operaciones del repositorio pasan a ser
 asíncronas. El conteo de productos activos por categoría también se consulta a
 la base de datos.
+
+El listado construye filtros SQL parametrizados y consulta filas y conteo para
+conservar `{ products, pagination }`, con `total` y `totalPages`. Los importes
+de Productos se convierten a `number`; no debe confundirse con el cálculo de
+Ventas en centavos con `bigint`.
+
+El PATCH construye el UPDATE desde un mapa fijo de columnas permitidas y solo
+incluye los campos presentes. Omitir `stock` no lo vuelve a escribir; omitir
+`tagIds` conserva las relaciones y enviar `[]` las quita. Esto evita sobrescribir
+campos omitidos, pero no evita que un cliente envíe un stock desactualizado: no
+hay control de versiones ni resolución general de conflictos entre edición y
+venta concurrentes.
+
+Productos y `/api/sales/catalog` consultan las mismas tablas PostgreSQL. Los
+cambios persisten entre reinicios y las ventas/anulaciones actualizan ese stock,
+sin un catálogo paralelo en memoria. El servicio mantiene las reglas existentes
+para conservar categorías y etiquetas inactivas ya asignadas; solo las nuevas
+asignaciones deben estar activas.
 
 ## 3. Datos iniciales
 
@@ -44,13 +64,61 @@ de arranque. El nombre completo y el correo se toman de `ADMIN_FULLNAME` y
 `ADMIN_EMAIL`; si no se definen, se derivan del usuario configurado en
 `ADMIN_USERNAME`.
 
-Una base nueva queda sin categorías, etiquetas, productos ni ventas. El
-administrador debe crear el catálogo desde la aplicación antes de registrar
-ventas.
+Una base recién preparada queda sin categorías, etiquetas, productos ni ventas.
+El flujo habitual es que el administrador cree el catálogo desde la aplicación.
+
+### Carga demostrativa opcional
+
+[`database/carga-inicial.sql`](../../database/carga-inicial.sql) es un procedimiento
+SQL independiente del setup y del arranque de la API. Genera 24 productos, con
+seis categorías y siete etiquetas previstas, y ventas sintéticas desde dos meses
+antes de la ejecución hasta el día actual. Puede reutilizar categorías/etiquetas
+compatibles, por lo que no necesariamente agrega seis y siete registros nuevos.
+Alterna los cuatro medios de pago y genera ventas completadas y anuladas,
+asociadas al primer administrador activo por ID; no crea empleados.
+
+No es una migración, un backup ni un paso obligatorio de instalación. Su uso
+requiere decidir y revisar previamente un entorno autorizado y respaldado; no se
+propone ejecutarlo directamente sobre la base compartida.
+
+Precondiciones:
+
+- Esquema disponible, incluidos enums, `sale_number_seq` y `sale_products.unit_cost`.
+- Un administrador activo existente.
+- Permisos para tablas, secuencia y bloqueos.
+- Referencias activas de categorías/etiquetas compatibles con las comprobaciones
+  del script y secuencia de ventas no atrasada respecto de los números existentes.
+
+El script abre una transacción, fija zona argentina y `lock_timeout` de cinco
+segundos, crea un catálogo temporal y bloquea categorías, etiquetas y productos
+en modo `SHARE ROW EXCLUSIVE`. Inserta catálogo, cabeceras y detalles con nombre,
+precio y costo copiados. Solo descuenta stock de las ventas completadas; las
+anuladas se generan con sus datos de anulación y sin descuento neto de stock.
+
+| Condición comprobada | Comportamiento del script |
+|---|---|
+| Ya coinciden los 24 nombres de productos, sin distinguir mayúsculas | Emite aviso y termina sin agregar registros |
+| Coincide solo parte del catálogo | Lanza excepción; no sobrescribe el catálogo |
+| No hay administrador activo o la secuencia está atrasada | Lanza excepción si se alcanza esa comprobación |
+| No hay exactamente una referencia activa por categoría/etiqueta prevista | Lanza excepción |
+| No se recuperan exactamente 24 productos tras insertarlos | Lanza excepción |
+
+La salida por 24 nombres existentes ocurre antes de las comprobaciones
+posteriores. No revisa ni repara precios, relaciones o ventas faltantes: es una
+protección limitada contra repetición, no un reconciliador. Las restricciones
+del esquema pueden hacer fallar la carga, incluido un descuento que produzca
+stock negativo. Las fechas dependen de `NOW()`: se versiona el procedimiento,
+no un conjunto de resultados idéntico para cualquier fecha.
+
+Aunque no borra registros existentes, inserta datos, modifica stock y mantiene
+bloqueos que pueden afectar operaciones. Una reversión puede dejar huecos en
+las secuencias. La declaración histórica de visibilidad del catálogo no acredita
+una ejecución integral de la versión definitiva, una repetición completa ni una
+prueba de rollback forzado. El script no se ejecutó durante esta consolidación.
 
 ## 4. Estadísticas
 
-La API expone dos endpoints autenticados:
+La API expone dos endpoints autenticados, restringidos a `admin`:
 
 - `GET /api/stats/overview`: ventas y facturación del mes, ticket promedio,
   cantidad de productos con stock bajo, listado de reposición, facturación de
@@ -60,11 +128,19 @@ La API expone dos endpoints autenticados:
   facturación mensual y productos más vendidos.
 
 Las consultas solo consideran ventas completadas para la facturación y la
-ganancia; las anuladas se informan por separado. La ganancia es estimada porque
-se calcula con el costo actual del producto y las cantidades históricas de
-`sale_products`.
+ganancia; las anuladas se informan por separado. La ganancia utiliza
+`(unit_price - unit_cost) * quantity` de `sale_products`, no el costo actual de
+Productos. Modificar un costo no reescribe las estadísticas de ventas que ya
+conservan su snapshot. Para ventas anteriores a `unit_cost`, el esquema rellena
+el costo faltante con el disponible al aplicar la actualización; no recupera
+el costo real del momento de esas operaciones.
 
 ## 5. Verificación
+
+Los pasos siguientes son una guía de verificación separada de esta consolidación:
+no se ejecutaron comandos de aplicación ni operaciones de base de datos. Las
+pruebas históricas de persistencia, PATCH de nombre sin perder stock/etiquetas y
+ciclo de stock al vender/anular no acreditan pruebas actuales de concurrencia.
 
 1. Ejecutar `npm run db:setup -w api` sobre una base vacía y confirmar que solo
    se crea el usuario administrador.

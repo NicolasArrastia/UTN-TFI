@@ -34,21 +34,34 @@ Artefactos asociados:
 ## Estado del desarrollo
 
 - Autenticación y autorización con JWT: login (`POST /api/auth/login`) y perfil
-  del usuario autenticado (`GET /api/auth/me`).
+  del usuario autenticado (`GET /api/auth/me`), más cambio de contraseña propia
+  (`PATCH /api/auth/change-password`) para ambos roles desde Settings. El cambio
+  no revoca automáticamente los JWT anteriores; contratos y límites en el
+  [Plan de autenticación](docs/planificacion/04-plan-autenticacion.md).
 - CRUD de productos en la API (`/api/products`) con filtros, paginación, baja
   lógica y validación de categorías y etiquetas.
-- Endpoints de solo lectura para categorías (`/api/categories`) y etiquetas
-  (`/api/tags`).
+- CRUD de categorías (`/api/categories`) y etiquetas (`/api/tags`), con consultas
+  autenticadas y escritura solo para administradores.
 - Login en la raíz de la aplicación y panel protegido en `/dashboard`.
 - Sección **Productos** conectada a la API: listado con filtros y paginación,
   detalle, alta, edición y baja lógica.
-- **Settings** incluye la gestión de etiquetas, categorías y el alta de usuarios
-  (solo `admin`). El perfil y las preferencias siguen simulados.
+- **Settings** incluye etiquetas, categorías y gestión de usuarios (alta,
+  listado, edición, baja lógica y reactivación), solo para `admin`; no hay
+  registro público. El cambio de contraseña es real, mientras la edición del
+  perfil y las preferencias de notificación siguen simuladas. El tema visual se
+  conserva en el navegador.
 - Los usuarios, productos, categorías, etiquetas y ventas se persisten en
   PostgreSQL. El usuario administrador de arranque se crea al preparar la base
   de datos a partir de las variables `ADMIN_*`.
 - **Ventas** y **Estadísticas** consumen datos reales de la API
   (`/api/sales`, `/api/stats`), al igual que el panel principal.
+- **Ventas** permite registrar, consultar historial y detalle en modal, y anular
+  con motivo (solo `admin`). El empleado solo consulta sus ventas. Registro y
+  anulación actualizan/restauran stock en transacciones PostgreSQL, conservando
+  nombre, precio y costo por renglón. Resumen, historial, Estadísticas y detalle
+  modal distinguen carga y error; los listados/gráficos contemplan ausencia de
+  datos. Los contratos y límites están en
+  [Módulos del sistema](docs/modulos/00-modulos.md).
 
 ## Puesta en marcha
 
@@ -74,6 +87,13 @@ El script de setup crea la base si no existe, aplica
 [crear-base-datos.sql](database/crear-base-datos.sql) y siembra únicamente el
 usuario administrador. No carga productos, categorías, etiquetas ni ventas de
 demostración. Es idempotente: se puede volver a ejecutar sin perder datos.
+
+Existe además [`database/carga-inicial.sql`](database/carga-inicial.sql), una
+carga demostrativa **opcional e independiente** de productos y ventas sintéticas.
+No forma parte del setup ni del arranque y no es un backup. Sus precondiciones,
+efectos sobre stock, protección limitada contra repetición y límites de
+verificación están en [Datos iniciales](docs/planificacion/08-plan-datos-reales.md#3-datos-iniciales).
+No se propone ejecutarla directamente sobre la base compartida.
 
 3. Ejecutar la API y el cliente con pnpm:
 

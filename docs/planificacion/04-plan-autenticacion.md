@@ -4,6 +4,11 @@ Este documento describe el plan para incorporar el módulo de autenticación y
 autorización (RF-02, RF-03, RF-04 y RF-15) al MVP, junto con el panel inicial
 del frontend.
 
+El plan conserva los pasos de la primera iteración. El estado vigente incorpora
+además el alta administrativa, la gestión de usuarios y el cambio de contraseña
+descritos aquí; las secciones inicialmente mockeadas ya consumen la API, salvo
+las funciones de perfil editable y notificaciones de Settings que siguen simuladas.
+
 ## 1. Alcance
 
 - Login con usuario y contraseña contra la API.
@@ -11,7 +16,7 @@ del frontend.
 - Autorización por rol (`admin` / `employee`).
 - Usuario administrador por defecto: **usuario `admin` / contraseña `admin`**.
 - Pantalla de login en la raíz de la web (`/`).
-- Panel protegido (`/dashboard`) con las secciones mockeadas:
+- Panel protegido (`/dashboard`), inicialmente con secciones mockeadas:
   - Products
   - Ventas
   - Estadísticas
@@ -28,10 +33,11 @@ conexión se configura con `DATABASE_URL` y el pool vive en
 `apps/api/src/config/database.ts`. `npm run db:setup -w api` crea la base si no
 existe, aplica `database/crear-base-datos.sql` y siembra el usuario `admin`.
 
-Los productos, las categorías y las etiquetas siguen en repositorios en memoria
-hasta que se migren sus módulos. El repositorio de usuarios mantiene la
-separación en tres capas, por lo que los servicios y controladores solo cambiaron
-para esperar las operaciones asíncronas.
+La primera implementación del alta utilizaba un repositorio en memoria. Luego
+se incorporaron la persistencia de usuarios en PostgreSQL y la administración
+ampliada de cuentas. Actualmente también productos, categorías y etiquetas se
+persisten en PostgreSQL; la memoria corresponde a etapas anteriores. El módulo
+de usuarios mantiene rutas, controladores, servicios, validadores y repositorio.
 
 ### Contraseñas
 
@@ -83,6 +89,7 @@ Endpoints:
 | ------ | ---------------- | ------------- | ------------------------------------ |
 | POST   | `/api/auth/login`| Público       | Valida credenciales y devuelve JWT   |
 | GET    | `/api/auth/me`   | Autenticado   | Devuelve el usuario del token        |
+| PATCH  | `/api/auth/change-password` | Autenticado | Cambia la contraseña propia |
 
 Respuestas:
 
@@ -115,6 +122,81 @@ Reglas:
 - Token ausente, inválido o expirado → `401 UNAUTHORIZED`.
 - Rol sin permisos → `403 FORBIDDEN`.
 
+### Alta administrativa y gestión de usuarios
+
+No existe registro público: todas las rutas de `/api/users` requieren JWT y rol
+`admin`. El alta inicial fue ampliada posteriormente con listado, edición, baja
+lógica y reactivación; estas operaciones utilizan la misma tabla `users`.
+
+| Método y ruta | Contrato vigente |
+|---|---|
+| `POST /api/users` | Cuerpo con `fullname`, `username`, `email`, `password`, `role`; responde `201` con `{ user }` |
+| `GET /api/users` | Responde `{ users }`; `includeInactive=true` incluye cuentas desactivadas |
+| `PATCH /api/users/:id` | Actualiza campos presentes de `fullname`, `email`, `role`, `isActive`; responde `{ user }` |
+| `DELETE /api/users/:id` | Baja lógica; responde `{ user }` sin eliminar la cuenta |
+
+En el alta, los cinco campos son obligatorios:
+
+| Campo | Validación de la API |
+|---|---|
+| `fullname` | Texto recortado, no vacío, hasta 100 caracteres |
+| `username` | Texto recortado, no vacío, hasta 100 caracteres; normalizado a minúsculas |
+| `email` | Texto recortado, formato de correo, hasta 150 caracteres; normalizado a minúsculas |
+| `password` | String con longitud entre 8 y 72; no se recorta |
+| `role` | `admin` o `employee` |
+
+El servicio consulta duplicados de usuario y correo sin distinguir mayúsculas,
+genera un hash con `bcryptjs` y factor 10 e inserta una cuenta activa mediante
+SQL parametrizado. También traduce las violaciones de las restricciones de
+unicidad del esquema. La respuesta pública contiene `id`, `fullname`, `username`,
+`email`, `role` e `isActive`, nunca contraseña ni hash.
+
+El usuario no se puede renombrar mediante PATCH. `isActive: true` reactiva una
+cuenta; un administrador no puede darse de baja, desactivarse ni quitarse su
+propio rol de administrador.
+
+| Situación | Estado y código |
+|---|---|
+| Campos inválidos o PATCH sin campos conocidos | `400 VALIDATION_ERROR` |
+| Usuario duplicado | `409 USERNAME_ALREADY_EXISTS` |
+| Correo duplicado | `409 EMAIL_ALREADY_EXISTS` |
+| Cuenta no encontrada | `404 USER_NOT_FOUND` |
+| Baja, desactivación o pérdida del rol propio | `400 CANNOT_MODIFY_SELF` |
+
+La validación y normalización de la aplicación no equivalen a una garantía
+general de unicidad sin distinguir mayúsculas para escrituras externas: el SQL
+define restricciones `UNIQUE` sobre las columnas.
+
+### Cambio de contraseña propia
+
+`PATCH /api/auth/change-password` admite administrador y empleado autenticados.
+El cuerpo es `{ currentPassword: string, newPassword: string }`. La confirmación
+solo existe en el formulario y no se envía a la API. Responde `200` con:
+
+```json
+{ "message": "La contraseña se actualizó correctamente." }
+```
+
+El ID se toma de la sesión, no del cuerpo. El servicio consulta una cuenta
+activa, verifica la contraseña actual con bcrypt y rechaza una nueva contraseña
+equivalente a la almacenada. La actual debe ser un string no vacío; la nueva
+debe tener una longitud de cadena de al menos 8 y no superar **72 bytes UTF-8**.
+La API mide bytes con `Buffer.byteLength` y el formulario con `TextEncoder`.
+Esto difiere del límite por longitud de cadena utilizado en el alta.
+
+Se genera un nuevo hash con factor 10 y se actualiza la columna `password` por
+ID, restringiendo la escritura a una cuenta activa. No se devuelve el hash.
+
+| Situación | Estado y código |
+|---|---|
+| Campos inválidos o nueva contraseña equivalente a la anterior | `400 VALIDATION_ERROR` |
+| Contraseña actual incorrecta | `400 INVALID_CURRENT_PASSWORD` |
+| Cuenta inexistente o inactiva al consultar | `401 UNAUTHORIZED` |
+| Ninguna cuenta activa afectada por la actualización | `404 USER_NOT_FOUND` |
+
+En ambos flujos se mantiene la envoltura `{ error: { code, message } }` y los
+errores de autenticación/autorización ya descritos.
+
 ## 4. Frontend (`apps/client`)
 
 Estructura a incorporar:
@@ -143,11 +225,11 @@ Rutas:
 | Ruta                    | Pantalla                         | Protección   |
 | ----------------------- | -------------------------------- | ------------ |
 | `/`                     | Login                            | Solo invitado|
-| `/dashboard`            | Resumen del panel                | Admin (el empleado se redirige a Ventas) |
-| `/dashboard/products`   | Products (mockeado)              | Autenticado (ABM solo admin) |
-| `/dashboard/sales`      | Ventas (mockeado)                | Autenticado (cada empleado ve solo las suyas) |
-| `/dashboard/stats`      | Estadísticas (mockeado)          | Admin        |
-| `/dashboard/settings`   | Settings (mockeado)              | Autenticado  |
+| `/dashboard`            | Resumen para admin; inicio de empleado | Autenticado |
+| `/dashboard/products`   | Productos conectados a la API    | Autenticado (ABM solo admin) |
+| `/dashboard/sales`      | Historial, detalle modal y registro | Autenticado (cada empleado ve solo las suyas) |
+| `/dashboard/stats`      | Estadísticas de la API           | Admin        |
+| `/dashboard/settings`   | Gestión administrativa y cuenta propia | Autenticado |
 
 Comportamiento:
 
@@ -157,6 +239,16 @@ Comportamiento:
 - Al recargar, el contexto valida el token con `/api/auth/me`; si expiró, se
   limpia la sesión y se notifica.
 - El panel muestra los datos del usuario y permite cerrar sesión.
+- Settings → Administración utiliza `UserManager` y `CreateUserForm`: valida
+  campos antes del envío, muestra errores y estado de creación, y actualiza el
+  listado al completar el alta. Los empleados no ven la gestión de cuentas;
+  la autorización efectiva también se aplica en la API.
+- Desde Settings se abre `ChangePasswordForm` en un modal para ambos roles.
+  Verifica confirmación y límites, bloquea reenvíos durante la solicitud,
+  informa errores y limpia el formulario al completar el cambio. Para el
+  empleado se presenta junto al perfil de lectura; para el administrador, en
+  Preferencias. La edición del perfil y las notificaciones siguen simuladas;
+  el tema visual se guarda localmente en el navegador.
 
 Configuración de desarrollo:
 
@@ -169,8 +261,14 @@ Configuración de desarrollo:
   cambiarse por variables de entorno en producción.
 - `JWT_SECRET` también debe definirse por entorno; el valor por defecto es
   solo para desarrollo.
-- No se implementa registro de usuarios ni refresh tokens en esta iteración:
-  quedan para el módulo de gestión de usuarios.
+- La primera iteración no incluía alta de cuentas; actualmente existe el alta
+  administrativa, no un registro anónimo. No hay refresh tokens ni recuperación
+  de contraseña por correo.
+- Cambiar la contraseña no revoca los JWT ya emitidos ni cierra todas las
+  sesiones. El middleware valida el token y utiliza su rol sin consultar la
+  cuenta en cada solicitud; desactivar una cuenta o cambiar su rol tampoco
+  invalida inmediatamente esos tokens. `/api/auth/me` y el cambio de contraseña
+  sí consultan que la cuenta siga activa.
 
 ## 6. Pasos y commits
 
@@ -187,6 +285,11 @@ Cada commit debe dejar el repositorio compilando (`tsc` en la API, `lint` y
 
 ## 7. Verificación
 
+La lista siguiente corresponde a la verificación prevista en el plan original,
+no a pruebas ejecutadas durante esta consolidación documental. Las pruebas
+históricas declaradas para alta y cambio de contraseña no certifican el estado
+actual ni la revocación de sesiones.
+
 - `npx tsc --noEmit -p apps/api/tsconfig.json`
 - `npm run lint -w client`
 - `npm run build -w client`
@@ -199,8 +302,10 @@ Cada commit debe dejar el repositorio compilando (`tsc` en la API, `lint` y
 
 ## 8. Trabajo futuro
 
-- Migrar productos, categorías y etiquetas a PostgreSQL.
-- Administración de usuarios (listado, edición y baja lógica).
+La persistencia de productos, categorías y etiquetas y la administración de
+usuarios ya fueron incorporadas por el equipo. Permanecen fuera de la
+implementación actual:
+
 - Refresh tokens o sesiones con expiración deslizante.
 - Rate limiting en el endpoint de login.
 
@@ -226,8 +331,8 @@ Implementación:
   `employee`. Pedir una venta ajena responde `404 SALE_NOT_FOUND` (no `403`)
   para no revelar que existe. La anulación sigue siendo exclusiva de `admin`.
 - Estadísticas: `/api/stats` y `/api/stats/overview` usan `authorize("admin")`.
-- Cliente: `RoleHome` redirige a los empleados de `/dashboard` a
-  `/dashboard/sales`; `/dashboard/stats` queda envuelto en `AdminOnly` con un
+- Cliente: `RoleHome` muestra `EmployeeHomePage` a los empleados en `/dashboard`;
+  `/dashboard/stats` queda envuelto en `AdminOnly` con un
   mensaje específico; el menú oculta Resumen y Estadísticas para empleados
   (`adminOnly` en `NAV_ITEMS`); el detalle de producto no muestra las tarjetas
   de costo y margen cuando `cost` no viene en la respuesta.
