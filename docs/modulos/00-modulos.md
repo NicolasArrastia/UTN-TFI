@@ -4,7 +4,9 @@
 
 ### Funcionalidades
 
-- Registro de usuarios.
+- Alta administrativa de usuarios, sin registro público.
+- Listado, edición, baja lógica y reactivación de cuentas.
+- Cambio de contraseña propia.
 - Inicio de sesión.
 - Autenticación mediante JWT.
 - Roles.
@@ -20,10 +22,13 @@ JWT fue seleccionado porque forma parte del stack definido y permite mantener la
 
 ### Estado de implementación
 
-La primera iteración del módulo ya está implementada:
+El módulo está implementado en la API y en Settings:
 
 - `POST /api/auth/login`: valida usuario y contraseña y devuelve un token JWT.
 - `GET /api/auth/me`: devuelve el usuario autenticado a partir del token.
+- `PATCH /api/auth/change-password`: verifica la contraseña actual y actualiza
+  el hash de la cuenta autenticada, tanto para administrador como empleado.
+- `/api/users`: alta, listado, edición, baja lógica y reactivación, solo admin.
 - Middleware de autenticación y de autorización por rol (`admin` / `employee`).
 - Contraseñas almacenadas con hash `bcrypt`.
 - Usuario administrador por defecto: `admin` / `admin`, configurable mediante
@@ -33,9 +38,12 @@ Los usuarios se persisten en la tabla `users` de PostgreSQL. La API se conecta
 con `DATABASE_URL` y `npm run db:setup -w api` crea la base, aplica el esquema y
 siembra el administrador.
 
-Pendiente para próximas iteraciones: administración de usuarios (listado,
-edición y baja lógica) y refresh tokens. El detalle del plan se encuentra en
-[Plan de autenticación](../planificacion/04-plan-autenticacion.md).
+El alta inicial fue ampliada con persistencia y administración de cuentas. Los
+formularios validan antes de enviar, muestran estado de envío y errores; el
+backend vuelve a validar y controla el acceso. El cambio de contraseña no
+revoca tokens existentes; refresh tokens y recuperación por correo no están
+implementados. Los contratos, validaciones y límites de sesión se centralizan
+en el [Plan de autenticación](../planificacion/04-plan-autenticacion.md).
 
 ---
 

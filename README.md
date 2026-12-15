@@ -34,7 +34,10 @@ Artefactos asociados:
 ## Estado del desarrollo
 
 - Autenticación y autorización con JWT: login (`POST /api/auth/login`) y perfil
-  del usuario autenticado (`GET /api/auth/me`).
+  del usuario autenticado (`GET /api/auth/me`), más cambio de contraseña propia
+  (`PATCH /api/auth/change-password`) para ambos roles desde Settings. El cambio
+  no revoca automáticamente los JWT anteriores; contratos y límites en el
+  [Plan de autenticación](docs/planificacion/04-plan-autenticacion.md).
 - CRUD de productos en la API (`/api/products`) con filtros, paginación, baja
   lógica y validación de categorías y etiquetas.
 - CRUD de categorías (`/api/categories`) y etiquetas (`/api/tags`), con consultas
@@ -42,8 +45,11 @@ Artefactos asociados:
 - Login en la raíz de la aplicación y panel protegido en `/dashboard`.
 - Sección **Productos** conectada a la API: listado con filtros y paginación,
   detalle, alta, edición y baja lógica.
-- **Settings** incluye la gestión de etiquetas, categorías y el alta de usuarios
-  (solo `admin`). El perfil y las preferencias siguen simulados.
+- **Settings** incluye etiquetas, categorías y gestión de usuarios (alta,
+  listado, edición, baja lógica y reactivación), solo para `admin`; no hay
+  registro público. El cambio de contraseña es real, mientras la edición del
+  perfil y las preferencias de notificación siguen simuladas. El tema visual se
+  conserva en el navegador.
 - Los usuarios, productos, categorías, etiquetas y ventas se persisten en
   PostgreSQL. El usuario administrador de arranque se crea al preparar la base
   de datos a partir de las variables `ADMIN_*`.
