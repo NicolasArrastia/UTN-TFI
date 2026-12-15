@@ -55,6 +55,11 @@ Artefactos asociados:
   de datos a partir de las variables `ADMIN_*`.
 - **Ventas** y **Estadísticas** consumen datos reales de la API
   (`/api/sales`, `/api/stats`), al igual que el panel principal.
+- **Ventas** permite registrar, consultar historial y detalle en modal, y anular
+  con motivo (solo `admin`). El empleado solo consulta sus ventas. Registro y
+  anulación actualizan/restauran stock en transacciones PostgreSQL, conservando
+  nombre, precio y costo por renglón. Los contratos y límites están en
+  [Módulos del sistema](docs/modulos/00-modulos.md).
 
 ## Puesta en marcha
 

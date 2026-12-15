@@ -70,7 +70,7 @@ ventas.
 
 ## 4. Estadísticas
 
-La API expone dos endpoints autenticados:
+La API expone dos endpoints autenticados, restringidos a `admin`:
 
 - `GET /api/stats/overview`: ventas y facturación del mes, ticket promedio,
   cantidad de productos con stock bajo, listado de reposición, facturación de
@@ -80,9 +80,12 @@ La API expone dos endpoints autenticados:
   facturación mensual y productos más vendidos.
 
 Las consultas solo consideran ventas completadas para la facturación y la
-ganancia; las anuladas se informan por separado. La ganancia es estimada porque
-se calcula con el costo actual del producto y las cantidades históricas de
-`sale_products`.
+ganancia; las anuladas se informan por separado. La ganancia utiliza
+`(unit_price - unit_cost) * quantity` de `sale_products`, no el costo actual de
+Productos. Modificar un costo no reescribe las estadísticas de ventas que ya
+conservan su snapshot. Para ventas anteriores a `unit_cost`, el esquema rellena
+el costo faltante con el disponible al aplicar la actualización; no recupera
+el costo real del momento de esas operaciones.
 
 ## 5. Verificación
 

@@ -81,6 +81,26 @@ Ejemplos:
 
 Esta separación evita que las reglas de negocio queden mezcladas con las rutas HTTP o con las consultas a PostgreSQL.
 
+### Implementación actual de Ventas
+
+La separación anterior se conserva como diseño previsto. Actualmente
+`sale.controller.ts` valida las solicitudes e invoca directamente a
+`sale.repository.ts`, sin un `sale.service.ts` intermedio. El repositorio reúne
+SQL, comprobaciones de productos activos y stock, cálculo del total y
+coordinación de registro/anulación mediante `withTransaction`, definido en
+`config/database.ts`.
+
+El registro bloquea productos con `FOR UPDATE` en orden por ID antes de leer
+precio, costo y stock. La anulación bloquea primero la venta, comprueba que no
+esté anulada y luego bloquea los productos para restituir cantidades. Cada flujo
+confirma o intenta revertir sus escrituras en una misma conexión. Estos mecanismos
+no implican control de versiones de las ediciones de Productos ni garantía sobre
+todos los escenarios concurrentes. Los contratos y límites se describen en el
+[Módulo de ventas](../modulos/00-modulos.md#123-módulo-de-ventas).
+
+Esta descripción documenta una excepción existente, no modifica las decisiones
+de arquitectura ni prescribe trasladar ese patrón a otros módulos.
+
 ## 11.5 Capa 3 - Acceso a datos
 
 Esta capa es responsable de comunicarse con PostgreSQL, alojado en Neon.
