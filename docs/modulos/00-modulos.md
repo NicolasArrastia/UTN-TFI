@@ -233,11 +233,12 @@ del estado evitan restituir dos veces por una segunda anulación del mismo flujo
 | Venta ya anulada | `409 SALE_ALREADY_CANCELLED` |
 | Sesión inválida / rol no permitido | `401 UNAUTHORIZED` / `403 FORBIDDEN` |
 
-Los errores mantienen `{ error: { code, message } }`. El cliente bloquea reenvíos de registro y anulación
+Los errores mantienen `{ error: { code, message } }`. El cliente muestra el
+error y permite reintentar las consultas. Bloquea reenvíos de registro y anulación
 mediante estado y referencias de React; esto no implementa idempotencia del
 endpoint ante reintentos de red u otros clientes.
 
-### Historial y modal
+### Historial, modal y estados de consulta
 
 El historial conserva filtros, orden y página en la URL. El detalle utiliza
 `Modal` con variante `wide` (hasta 800 px; el ancho predeterminado sigue en
@@ -255,6 +256,20 @@ Historial y detalle mantienen consultas independientes, `AbortController` y
 claves para no usar respuestas de otra consulta vigente. Al anular se recargan
 ambos. Si falla el registro, se solicita un refresco del catálogo; al completarlo
 se vuelve al historial.
+
+- **Carga del historial:** filtros y encabezados siguen visibles; el spinner se
+  muestra en una fila del cuerpo de la tabla con `colSpan={7}`.
+- **Carga del detalle:** el modal muestra spinner, “Cargando detalle” y
+  “Consultando la venta.”.
+- **Error:** historial y detalle tienen mensaje y reintento propios.
+- **Sin datos:** el historial distingue ausencia general de ventas de filtros
+  sin resultados y permite limpiar estos últimos.
+
+Los indicadores usan `aria-busy`, `role="status"`, `aria-live="polite"` y spinner
+decorativo oculto con `aria-hidden`. Son atributos implementados, no una
+certificación de accesibilidad. Las observaciones históricas sobre foco al
+reintentar, anuncio del spinner y datos conservados al reabrir requieren
+verificación; no se declaran corregidas ni reproducidas en esta consolidación.
 
 ---
 
@@ -277,6 +292,20 @@ Las estadísticas representan uno de los principales diferenciadores del proyect
 Utilizaremos consultas SQL en PostgreSQL para relacionar la información de las ventas y sus detalles, agrupar los datos por producto o período y calcular los indicadores definidos para el MVP.
 
 El MVP comenzará con indicadores concretos para evitar agregar complejidad innecesaria.
+
+### Estados de consulta de Resumen y Estadísticas
+
+Ambas pantallas consumen agregados reales de la API. Resumen muestra spinner y
+“Cargando resumen...” mientras no hay respuesta vigente. Estadísticas muestra
+“Cargando estadísticas...” al iniciar y al cambiar entre mes, trimestre y año;
+el selector de período permanece visible. Los errores ofrecen reintento y las
+respuestas sin ventas muestran mensajes específicos en gráficos y listados.
+
+Se distinguen carga, error y ausencia de datos con claves de solicitud y
+cancelación de consultas. Se reutiliza el patrón visual de Productos, sin crear
+un componente de spinner compartido. Los atributos de anuncio no sustituyen
+pruebas con tecnologías de asistencia. Las comprobaciones visuales, lint y build
+históricamente registradas no son pruebas ejecutadas sobre el estado actual.
 
 ---
 
