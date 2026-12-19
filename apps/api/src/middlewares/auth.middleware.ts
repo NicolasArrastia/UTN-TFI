@@ -12,11 +12,11 @@ const extractBearerToken = (header: string | undefined): string | undefined => {
   return token.length > 0 ? token : undefined;
 };
 
-export const authenticate = (
+export const authenticate = async (
   req: Request,
   _res: Response,
   next: NextFunction,
-): void => {
+): Promise<void> => {
   const token = extractBearerToken(req.headers.authorization);
 
   if (!token) {
@@ -31,7 +31,14 @@ export const authenticate = (
   }
 
   try {
-    req.auth = authService.verifyToken(token);
+    const { sub } = authService.verifyToken(token);
+    const user = await authService.getProfile(sub);
+
+    req.auth = {
+      sub: user.id,
+      username: user.username,
+      role: user.role,
+    };
     next();
   } catch (error) {
     next(error);
